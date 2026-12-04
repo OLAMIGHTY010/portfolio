@@ -92,17 +92,16 @@ function LoginContent() {
     setInfo("");
 
     try {
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
-        trimmedEmail,
-        {
-          redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
-        }
-      );
+      const response = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: trimmedEmail }),
+      });
 
-      if (resetError) {
-        setError(resetError.message);
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        setError(data?.error || "Unable to send verification code.");
         setLoading(false);
         return;
       }
@@ -110,7 +109,7 @@ function LoginContent() {
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
       setOtp("");
       setInfo(
-        `Verification code sent to ${trimmedEmail}. Check your inbox (and spam folder).`
+        `If ${trimmedEmail} is registered as admin, a 6-digit OTP has been sent. Check your inbox (and spam folder).`
       );
       setMode("verify");
     } catch {
@@ -127,9 +126,9 @@ function LoginContent() {
 
   async function handleVerifyOtp(e: React.FormEvent) {
     e.preventDefault();
-    const cleanOtp = otp.replace(/\s+/g, "");
-    if (!cleanOtp) {
-      setError("Please enter the verification code from your email.");
+    const cleanOtp = otp.replace(/\D/g, "");
+    if (cleanOtp.length !== 6) {
+      setError("Please enter the 6-digit verification code from your email.");
       return;
     }
 
@@ -138,23 +137,27 @@ function LoginContent() {
     setInfo("");
 
     try {
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      const { error: verifyError } = await supabase.auth.verifyOtp({
-        email: email.trim(),
-        token: cleanOtp,
-        type: "recovery",
+      const response = await fetch("/api/auth/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim(),
+          code: cleanOtp,
+        }),
       });
 
-      if (verifyError) {
-        setError(verifyError.message);
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        setError(data?.error || "Invalid verification code.");
         setLoading(false);
         return;
       }
 
+      setInfo("Email verified. Choose your new admin password below.");
       setMode("reset");
     } catch {
-      setError("Unable to verify code. Please request a new one and try again.");
+      setError("Unable to verify code. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -173,12 +176,12 @@ function LoginContent() {
     },
     forgot: {
       title: "Forgot Password",
-      subtitle: "Verify your email with a one-time code to reset your password",
+      subtitle: "We'll email a 6-digit one-time password to verify it's you",
       icon: <KeyRound className="h-6 w-6 text-primary" />,
     },
     verify: {
-      title: "Verify Your Email",
-      subtitle: "Enter the one-time verification code sent to your inbox",
+      title: "Enter One-Time Password",
+      subtitle: "Enter the 6-digit code sent to your email",
       icon: <MailCheck className="h-6 w-6 text-primary" />,
     },
     reset: {
@@ -303,10 +306,10 @@ function LoginContent() {
                 {loading ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Sending code...
+                    Sending OTP...
                   </>
                 ) : (
-                  "Send Verification Code"
+                  "Send 6-Digit OTP"
                 )}
               </Button>
 
@@ -325,20 +328,21 @@ function LoginContent() {
           {mode === "verify" && (
             <form onSubmit={handleVerifyOtp} className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="otp-code">One-Time Verification Code</Label>
+                <Label htmlFor="otp-code">6-Digit Verification Code</Label>
                 <Input
                   id="otp-code"
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  placeholder="Enter code from your email"
+                  maxLength={6}
+                  placeholder="000000"
                   value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
-                  className="tracking-widest text-center font-mono"
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                  className="tracking-[0.35em] text-center font-mono text-lg"
                   required
                 />
                 <p className="text-xs text-muted-foreground">
-                  Enter the code from your email, or click the recovery link included in the message.
+                  The code expires in 10 minutes.
                 </p>
               </div>
 
@@ -349,7 +353,7 @@ function LoginContent() {
                     Verifying...
                   </>
                 ) : (
-                  "Verify Code"
+                  "Verify OTP"
                 )}
               </Button>
 
@@ -385,7 +389,30 @@ function LoginContent() {
             </form>
           )}
 
-          {mode === "reset" && <UpdatePasswordForm redirectTo={redirectTo} />}
+          {mode === "reset" && (
+            <div className="space-y-4">
+              <UpdatePasswordForm
+                onSuccess={() => {
+                  setPassword("");
+                  setOtp("");
+                  setError("");
+                  setInfo(
+                    "Password updated successfully! Sign in with your new password."
+                  );
+                  setMode("signin");
+                }}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full gap-2"
+                onClick={() => switchMode("signin")}
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Back to Sign In
+              </Button>
+            </div>
+          )}
         </div>
       </div>
     </div>

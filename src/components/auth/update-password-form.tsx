@@ -1,24 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
 
 interface UpdatePasswordFormProps {
-  redirectTo?: string;
+  onSuccess: () => void;
 }
 
-export function UpdatePasswordForm({ redirectTo = "/admin" }: UpdatePasswordFormProps) {
-  const router = useRouter();
+export function UpdatePasswordForm({ onSuccess }: UpdatePasswordFormProps) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -37,53 +34,25 @@ export function UpdatePasswordForm({ redirectTo = "/admin" }: UpdatePasswordForm
     setLoading(true);
 
     try {
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      const { error: updateError } = await supabase.auth.updateUser({ password });
+      const response = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
 
-      if (updateError) {
-        setError(updateError.message);
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        setError(data?.error || "Failed to update password.");
         setLoading(false);
         return;
       }
 
-      setSuccess(true);
-      setLoading(false);
-
-      setTimeout(() => {
-        router.push(redirectTo);
-        router.refresh();
-      }, 1200);
+      onSuccess();
     } catch {
       setError("An unexpected error occurred while updating your password.");
       setLoading(false);
     }
-  }
-
-  if (success) {
-    return (
-      <div className="space-y-4 text-center py-2">
-        <div className="w-12 h-12 rounded-full bg-emerald-500/10 flex items-center justify-center mx-auto">
-          <CheckCircle2 className="h-6 w-6 text-emerald-500" />
-        </div>
-        <div className="space-y-1">
-          <h2 className="text-lg font-semibold text-foreground">Password Updated</h2>
-          <p className="text-sm text-muted-foreground">
-            Your password has been changed. Redirecting to the admin dashboard...
-          </p>
-        </div>
-        <Button
-          type="button"
-          className="w-full"
-          onClick={() => {
-            router.push(redirectTo);
-            router.refresh();
-          }}
-        >
-          Continue to Admin
-        </Button>
-      </div>
-    );
   }
 
   return (
